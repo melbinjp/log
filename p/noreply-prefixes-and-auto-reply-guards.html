@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How workspace-noreply@google.com slipped past our auto-reply guard - The Log</title>
+<meta name="description" content="Mandatory billing mail skips bulk headers and prefixes noreply, exposing two bugs in our Cloudflare Email Worker on wecanuseai.com.">
+<link rel="canonical" href="https://log.wecanuseai.com/p/noreply-prefixes-and-auto-reply-guards.html">
+<meta name="author" content="Melbin J Paulose">
+<meta property="og:type" content="article">
+<meta property="og:title" content="How workspace-noreply@google.com slipped past our auto-reply guard - The Log">
+<meta property="og:description" content="Mandatory billing mail skips bulk headers and prefixes noreply, exposing two bugs in our Cloudflare Email Worker on wecanuseai.com.">
+<meta property="og:url" content="https://log.wecanuseai.com/p/noreply-prefixes-and-auto-reply-guards.html">
+<meta property="og:site_name" content="The Log">
+<meta name="twitter:card" content="summary">
+<link rel="alternate" type="application/rss+xml" title="The Log" href="https://log.wecanuseai.com/feed.xml">
+<link rel="icon" href="https://favicon.wecanuseai.com/favicon.ico">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <a class="wordmark" href="/">The Log</a>
+  <nav>
+    <a href="https://wecanuseai.com/">wecanuseai.com</a>
+    <a href="/feed.xml">RSS</a>
+    <a href="https://github.com/melbinjp/log">Source</a>
+  </nav>
+</header>
+<main>
+<article>
+  <h1>How workspace-noreply@google.com slipped past our auto-reply guard</h1>
+  <p class="byline"><time datetime="2026-11-28">28 November 2026</time></p>
+<p>Today our Cloudflare Email Worker on <a href="https://wecanuseai.com">wecanuseai.com</a> read a Google Workspace price-change notice and invited Google to submit its billing page to our AI tool directory.</p>
+<p>Inbound mail to <code>contact@wecanuseai.com</code> accepts plain emails from tool makers.
+When someone sends a link without a command verb, the Worker does not list the site without consent.
+Instead, it sends one reply with a link to <code>/submit</code>.</p>
+<p>To avoid mail loops, <code>mayAutoReply</code> checks standard automated-mail signals before sending anything back.
+It drops bounces (<code>Return-Path: &lt;&gt;</code>), mailing lists (<code>List-Id</code>, <code>List-Unsubscribe</code>), bulk headers (<code>Precedence: bulk|list|junk</code>), and RFC 3834 <code>Auto-Submitted</code> headers.</p>
+<p>Mandatory billing notices carry none of those headers.
+Google wants every domain admin to read a December price change, so the message arrives as normal transactional mail from <code>Google Workspace &lt;workspace-noreply@google.com&gt;</code>.</p>
+<h2>Bug 1: anchoring <code>noreply</code> at character zero</h2>
+<p>With no bulk or <code>Auto-Submitted</code> header present, loop protection fell back to our sender-address pattern:</p>
+<pre><code class="language-js">const NO_MAIL_ADDRESS = /^(mailer-daemon|postmaster|no-?reply|do-?not-?reply|bounce)@/;
+</code></pre>
+<p>The leading <code>^</code> required <code>noreply</code> to start the local-part.
+Adding <code>workspace-</code> in front let <code>workspace-noreply@google.com</code> pass straight through.
+The message body linked to <code>https://workspace.google.com/pricing</code>, so <code>submittedLink</code> matched that URL and queued an invitation to <code>/submit</code>.</p>
+<p>Replacing the prefix-only anchor with token boundaries around <code>[._+-]</code> catches prefixed and plus-tagged automated senders while keeping human addresses such as <code>founder@noreply-tools.com</code> and <code>reply@vendor.com</code> open:</p>
+<pre><code class="language-js">const NO_MAIL_ADDRESS = new RegExp(
+  String.raw`^(?:mailer-daemon|postmaster|bounce)@|` +
+    String.raw`(?:^|[._+-])(?:no-?reply|do-?not-?reply|auto-?reply)(?:[._+-][^@]*)?@`,
+  'i'
+);
+</code></pre>
+<p>You can verify both patterns with Node:</p>
+<pre><code class="language-bash">node -e '
+const oldRe = /^(mailer-daemon|postmaster|no-?reply|do-?not-?reply|bounce)@/;
+const newRe = /^(?:mailer-daemon|postmaster|bounce)@|(?:^|[._+-])(?:no-?reply|do-?not-?reply|auto-?reply)(?:[._+-][^@]*)?@/i;
+for (const addr of [
+  &quot;workspace-noreply@google.com&quot;,
+  &quot;billing-no-reply@vendor.com&quot;,
+  &quot;noreply+status@vendor.com&quot;,
+  &quot;team.do-not-reply@vendor.com&quot;,
+  &quot;founder@noreply-tools.com&quot;,
+  &quot;reply@vendor.com&quot;,
+]) {
+  console.log(addr.padEnd(32), &quot;old:&quot;, oldRe.test(addr), &quot;new:&quot;, newRe.test(addr));
+}
+'
+</code></pre>
+<h2>Bug 2: checking the link before sender eligibility</h2>
+<p>Fixing the regex exposed a second bug four lines lower in <code>answerFreeText</code>:</p>
+<pre><code class="language-js">const link = submittedLink(body, mail.env);
+if (link &amp;&amp; mayAutoReply(mail.message, mail.env)) {
+  return replyAndNote(mail, submissionReply(mail.env), 'sent submission form link');
+}
+return queueNote(
+  mail,
+  link
+    ? 'a probable tool submission, but auto-reply was suppressed for this message'
+    : 'no recognised request in the first few lines'
+);
+</code></pre>
+<p>Even when <code>mayAutoReply</code> returned <code>false</code>, <code>link</code> was already truthy whenever an automated alert included a help or pricing URL in its footer.
+Every suppressed <code>noreply</code> notice with an external link still landed in our triage notes as <code>"a probable tool submission"</code>.</p>
+<p>Checking <code>canReply</code> first fixes both the outbound reply and the internal triage label:</p>
+<pre><code class="language-js">const canReply = mayAutoReply(mail.message, mail.env);
+if (canReply &amp;&amp; submittedLink(body, mail.env)) {
+  return replyAndNote(mail, submissionReply(mail.env), 'sent submission form link');
+}
+return queueNote(
+  mail,
+  canReply
+    ? 'no recognised request in the first few lines'
+    : 'automated or no-reply mail (auto-reply suppressed)'
+);
+</code></pre>
+<p>Automated vendor notices still forward to the inbox so we never miss a billing change, queue zero auto-replies, and record their real disposition.
+If you run inbound email hooks on Cloudflare Workers, test what <code>vendor-noreply@</code> with a footer URL triggers.</p>
+  <p class="back"><a href="/">All entries</a></p>
+</article>
+</main>
+<footer>
+  <p>Every claim here carries a receipt: a commit, a pull request, or a measurement you can re-run.</p>
+  <p class="what">What the writing is about, mostly:
+     <a href="https://github.com/melbinjp/docproof">docproof</a>, which reports the claims a
+     repository's documentation makes that its code contradicts;
+     <a href="https://github.com/melbinjp/rigout">rigout</a>, an MCP server that lets an
+     authorised agent use a real machine; and
+     <a href="https://jules-prompts.wecanuseai.com/">jules-prompts</a>, the conductor:
+     one skill for delivering a project, with evidence.</p>
+  <p>Written while doing the work, by <a href="https://wecanuseai.com/">Melbin J Paulose</a>.
+     Corrections are welcome as
+     <a href="https://github.com/melbinjp/log/issues">issues</a>: if something here is wrong I
+     would rather fix it than keep it.</p>
+</footer>
+</body>
+</html>
