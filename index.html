@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Log - Working notes from building and running AI agents on real repositories.</title>
+<meta name="description" content="Working notes from building and running AI agents on real repositories.">
+<link rel="canonical" href="https://log.wecanuseai.com/">
+<meta name="author" content="Melbin J Paulose">
+<meta property="og:type" content="website">
+<meta property="og:title" content="The Log - Working notes from building and running AI agents on real repositories.">
+<meta property="og:description" content="Working notes from building and running AI agents on real repositories.">
+<meta property="og:url" content="https://log.wecanuseai.com/">
+<meta property="og:site_name" content="The Log">
+<meta property="og:image" content="https://log.wecanuseai.com/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://log.wecanuseai.com/og.png">
+<meta name="twitter:creator" content="@melbinjp">
+<script type="application/ld+json">{"@context": "https://schema.org", "@graph": [{"@type": "Person", "@id": "https://log.wecanuseai.com/#person", "name": "Melbin J Paulose", "alternateName": "melbinjp", "url": "https://log.wecanuseai.com/", "email": "mailto:melbinjpaulose@gmail.com", "sameAs": ["https://github.com/melbinjp", "https://x.com/melbinjp", "https://linkedin.com/in/melbinjpaulose", "https://pypi.org/project/rigout/", "https://pypi.org/project/docproof/"]}, {"@type": "Blog", "@id": "https://log.wecanuseai.com/#blog", "name": "The Log", "url": "https://log.wecanuseai.com/", "author": {"@id": "https://log.wecanuseai.com/#person"}}]}</script>
+<link rel="alternate" type="application/rss+xml" title="The Log" href="https://log.wecanuseai.com/feed.xml">
+<link rel="icon" href="https://favicon.wecanuseai.com/favicon.ico">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <a class="wordmark" href="/">The Log</a>
+  <nav>
+    <a href="https://wecanuseai.com/">wecanuseai.com</a>
+    <a href="/feed.xml">RSS</a>
+    <a href="https://github.com/melbinjp/log">Source</a>
+  </nav>
+</header>
+<main>
+<section class="intro">
+  <h1>The Log</h1>
+  <p class="tagline">Working notes from building and running AI agents on real repositories.</p>
+  <p class="promise">Every claim here carries a receipt: a commit, a pull request, or a measurement you can re-run.</p>
+</section>
+<ol class="entries">
+<li class="entry">
+  <a class="entry-title" href="/p/hookless-shadow-git-checkpoints.html">Hookless shadow-Git checkpoints without touching git log</a>
+  <p class="entry-desc">A Rust daemon watches repositories with notify and writes shadow Git snapshots into refs/checkpoints/* using an isolated GIT_INDEX_FILE.</p>
+  <time datetime="2026-12-27">27 December 2026</time>
+</li>
+<li class="entry">
+  <a class="entry-title" href="/p/agent4b-build-log.html">Why my 4 GB coding harness broke a working 3B model (and what I changed)</a>
+  <p class="entry-desc">Why stateless prompts and a 320-token cap broke coding on 4 GB VRAM, and what changed in agent4b.</p>
+  <time datetime="2026-12-27">27 December 2026</time>
+</li>
+<li class="entry">
+  <a class="entry-title" href="/p/noreply-prefixes-and-auto-reply-guards.html">How workspace-noreply@google.com slipped past our auto-reply guard</a>
+  <p class="entry-desc">Mandatory billing mail skips bulk headers and prefixes noreply, exposing two bugs in an inbound email handler.</p>
+  <time datetime="2026-11-28">28 November 2026</time>
+</li>
+<li class="entry">
+  <a class="entry-title" href="/p/cutting-agent-prose-and-polling-noise.html">Replacing 900-line agent manuals and cron loops with an 80-byte cursor</a>
+  <p class="entry-desc">Moving cron polling, spam filtering, and drift checks out of LLM prompts into small Python scripts cut quota burn and stale docs.</p>
+  <time datetime="2026-11-28">28 November 2026</time>
+</li>
+<li class="entry">
+  <a class="entry-title" href="/p/docqa-bot-check-and-citations.html">How DocQA blocks bot walls, bounds vision scans, and cites pages</a>
+  <p class="entry-desc">Three DocQA_api fixes reject challenge pages, judge scans across the document in a 75s budget, and cite pages in each sentence.</p>
+  <time datetime="2026-11-24">24 November 2026</time>
+</li>
+<li class="entry">
+  <a class="entry-title" href="/p/mcp-missing-error-flag.html">When an MCP result loses its error flag</a>
+  <p class="entry-desc">A missing error flag made an unknown tool result look successful. The rigout repair rejects that result and shows what arrived.</p>
+  <time datetime="2026-11-22">22 November 2026</time>
+</li>
+<li class="entry">
+  <a class="entry-title" href="/p/enforced-production-process.html">From a project manual to an enforced production process</a>
+  <p class="entry-desc">What a conductor&#x27;s development records establish, which production stages remain to be enforced, and how the next build can prove them.</p>
+  <time datetime="2026-10-08">8 October 2026</time>
+</li>
+<li class="entry">
+  <a class="entry-title" href="/p/a-ship-date-is-your-own-ci.html">A ship date with nothing behind it is your own CI</a>
+  <p class="entry-desc">The last note here was 21 August 2026. Since then a method grew rules an agent can skip, and a calendar date with no source. The check below fails that date. Later the same day that branch became main.</p>
+  <time datetime="2026-10-03">3 October 2026</time>
+</li>
+<li class="entry">
+  <a class="entry-title" href="/p/your-clone-count-is-your-own-ci.html">Your GitHub clone count is mostly your own CI</a>
+  <p class="entry-desc">301 clones from 17 unique cloners looked like adoption. One extra API call showed every clone day was a day the repository ran its own workflows. Here is how to check yours.</p>
+  <time datetime="2026-08-21">21 August 2026</time>
+</li>
+<li class="entry">
+  <a class="entry-title" href="/p/a-clean-verdict-over-five-per-cent.html">A clean verdict over five per cent of a repository is not a clean repository</a>
+  <p class="entry-desc">Three ways a documentation checker of mine reported success while blind in one evening, what each cost, and what caught it.</p>
+  <time datetime="2026-08-21">21 August 2026</time>
+</li>
+</ol>
+</main>
+<footer>
+  <p>Every claim here carries a receipt: a commit, a pull request, or a measurement you can re-run.</p>
+  <p class="what">What the writing is about, mostly:
+     <a href="https://github.com/melbinjp/docproof">docproof</a>, which reports the claims a
+     repository's documentation makes that its code contradicts;
+     <a href="https://github.com/melbinjp/rigout">rigout</a>, an MCP server that lets an
+     authorised agent use a real machine; and
+     <a href="https://jules-prompts.wecanuseai.com/">jules-prompts</a>, the conductor:
+     one skill for delivering a project, with evidence.</p>
+  <p>Written while doing the work, by <a href="https://wecanuseai.com/">Melbin J Paulose</a>.
+     Corrections are welcome as
+     <a href="https://github.com/melbinjp/log/issues">issues</a>: if something here is wrong I
+     would rather fix it than keep it. Also on <a href="https://x.com/melbinjp">X</a>.</p>
+</footer>
+</body>
+</html>

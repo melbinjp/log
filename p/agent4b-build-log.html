@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Why my 4 GB coding harness broke a working 3B model (and what I changed) - The Log</title>
+<meta name="description" content="Why stateless prompts and a 320-token cap broke coding on 4 GB VRAM, and what changed in agent4b.">
+<link rel="canonical" href="https://log.wecanuseai.com/p/agent4b-build-log.html">
+<meta name="author" content="Melbin J Paulose">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Why my 4 GB coding harness broke a working 3B model (and what I changed) - The Log">
+<meta property="og:description" content="Why stateless prompts and a 320-token cap broke coding on 4 GB VRAM, and what changed in agent4b.">
+<meta property="og:url" content="https://log.wecanuseai.com/p/agent4b-build-log.html">
+<meta property="og:site_name" content="The Log">
+<meta property="og:image" content="https://log.wecanuseai.com/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://log.wecanuseai.com/og.png">
+<meta name="twitter:creator" content="@melbinjp">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "BlogPosting", "headline": "Why my 4 GB coding harness broke a working 3B model (and what I changed)", "datePublished": "2026-12-27", "dateModified": "2026-12-27", "url": "https://log.wecanuseai.com/p/agent4b-build-log.html", "image": "https://log.wecanuseai.com/og.png", "author": {"@type": "Person", "@id": "https://log.wecanuseai.com/#person", "name": "Melbin J Paulose", "url": "https://log.wecanuseai.com/"}}</script>
+<link rel="alternate" type="application/rss+xml" title="The Log" href="https://log.wecanuseai.com/feed.xml">
+<link rel="icon" href="https://favicon.wecanuseai.com/favicon.ico">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <a class="wordmark" href="/">The Log</a>
+  <nav>
+    <a href="https://wecanuseai.com/">wecanuseai.com</a>
+    <a href="/feed.xml">RSS</a>
+    <a href="https://github.com/melbinjp/log">Source</a>
+  </nav>
+</header>
+<main>
+<article>
+  <h1>Why my 4 GB coding harness broke a working 3B model (and what I changed)</h1>
+  <p class="byline"><time datetime="2026-12-27">27 December 2026</time></p>
+<p>I am building <code>agent4b</code> around one simple constraint: run a small open-weight coding model locally on a 4 GB consumer GPU with zero external API calls at runtime.
+The current controller model is <code>Nanbeige4.3-3B</code> (Apache-2.0, 4.17B total, 3B active), running in 4-bit <code>Q4_K_M</code> quantization.
+The model stays bounded to planning and tool calls while plain code owns state, edits, and test verification so the model can never mark its own work as passed.</p>
+<p>This is a living log. I will add new sections below only when a real stage clears or fails public benchmarks.</p>
+<h2>Why I truncated thinking and dropped conversation state in the first place</h2>
+<p>On paper, my first harness design (<code>v0.2.0</code>) made total sense for a 4 GB card.</p>
+<p>One 4-bit copy of <code>Nanbeige4.3-3B</code> plus a single 8K <code>q8_0</code> KV cache already uses about 3.25 GiB of VRAM.
+There is no room in 4 GB for multiple model copies or four concurrent conversation caches.
+Because I wanted parallel coding tasks to share one local GPU without out-of-memory crashes or cache cross-talk, I built a stateless prompt loop.
+On every step, the harness packed the current task state and file slices into a fresh 4K to 6K prompt, asked for one tool call, and freed the GPU right away for the next worker.</p>
+<p>I also added a hard 320-token reasoning budget on every turn.
+Left uncapped, <code>Nanbeige4.3-3B</code> writes long reasoning chains because it is trained for hard math and coding.
+On a 5.8 tok/s integrated Vulkan GPU, uncapped thinking made every small edit crawl and risked blowing past the tight per-turn frame budget.
+Capping thinking at 320 tokens kept every turn short and predictable.</p>
+<h2>How my own smoke tests hid the damage</h2>
+<p>Both choices looked right at first. The early numbers agreed.
+My own internal workspace tasks passed (7/7 on basic file and state checks, 5/8 on harder multi-step tasks).
+Single-turn tool calling on <code>BFCL v3</code> even went up, moving from 81/100 on the raw base model to 87/100 in the harness and 89/100 after a small LoRA fine-tune.
+That fine-tune cut mean thinking length from 927 characters down to 306 characters and hit 5/5 turn-1 edits on my internal checks, so it felt faster and sharper.</p>
+<p>Then I ran standard public coding suites on the exact same quantized weights (<code>EvalPlus HumanEval+</code> 40-task slice, <code>EvalPlus MBPP+</code> 40-task slice, and 12 pure-Python <code>SWE-bench Verified</code> issues).</p>
+<table>
+<thead>
+<tr>
+<th>Public benchmark</th>
+<th>Raw base (1-shot, no harness)</th>
+<th><code>v0.2.0</code> base (stateless + 320 cap)</th>
+<th><code>v0.2.0</code> LoRA tuned</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>EvalPlus HumanEval+</code> (40 tasks)</td>
+<td>37/40 (92.5%)</td>
+<td>2/40 (5.0%)</td>
+<td>26/40 (65.0%)</td>
+</tr>
+<tr>
+<td><code>EvalPlus MBPP+</code> (40 tasks)</td>
+<td>28/40 (70.0%)</td>
+<td>3/40 (7.5%)</td>
+<td>10/40 (25.0%)</td>
+</tr>
+<tr>
+<td><code>BFCL v3</code> (100 single-turn tasks)</td>
+<td>81/100 (81.0%)</td>
+<td>87/100 (87.0%)</td>
+<td>89/100 (89.0%)</td>
+</tr>
+<tr>
+<td><code>SWE-bench Verified</code> (12 issues)</td>
+<td>Not run</td>
+<td>0/12 (0 patches)</td>
+<td>0/12 (0 patches)</td>
+</tr>
+</tbody>
+</table>
+<p>The raw 1-shot base run also used the 320-token cap and still hit 92.5% on <code>HumanEval+</code>, because a single-turn code reply prints right after thinking ends.
+Inside the multi-step harness, the exact same weights collapsed from 92.5% down to 5.0%.</p>
+<p>Two design bets compounded against each other:</p>
+<ol>
+<li><strong>Step-by-step amnesia.</strong> Rebuilding a fresh stateless prompt on every turn threw away both the model's earlier reasoning and the KV cache. On <code>HumanEval+</code>, the base harness hit 47 repeated attempts and burned 489,821 tokens to pass 2 tasks, compared to 31,309 tokens for 1-shot base.</li>
+<li><strong>Mid-thought cutoffs and early bailouts.</strong> Forcing multi-step debugging and tool call formatting inside 320 reasoning tokens cut the model off right before emitting a valid edit. And fine-tuning on short synthetic traces did not fix reasoning; it taught the model to stop early with empty final answers (6/40 on <code>HumanEval+</code>, 15/40 on <code>MBPP+</code>, and 6/12 on <code>SWE-bench</code>, versus 0 for the base model).</li>
+</ol>
+<p>Single-turn <code>BFCL v3</code> kept climbing because one-turn tool selection does not need multi-turn memory.
+My own smoke tests looked healthy because they were small enough to finish before amnesia mattered.</p>
+<h2>What I changed in <code>v0.3.0</code> (before touching weights again)</h2>
+<p>I stopped fine-tuning. Then I threw out the stateless per-turn reset and the 320-token reasoning cap.</p>
+<p>Instead, <code>v0.3.0</code> keeps a standard multi-turn conversation loop alive across steps and compacts old tool output in a way that preserves the shared KV prefix.
+I tested whether that still fits on a real 4 GB GPU (<code>GTX 1650</code>, <code>q8_0</code> KV cache).
+At 8K context (1 slot), <code>Nanbeige4.3-3B-Q4_K_M</code> used 3,143 of 4,096 MiB VRAM (953 MiB headroom) at 30.7 tok/s.
+At 12,288 context across 2 slots, it used 3,548 of 4,096 MiB at 34.9 to 40.7 tok/s aggregate.
+The VRAM fear that drove the stateless design turned out to be avoidable without wiping the cache every turn.</p>
+<p>Re-running the exact same public slices on the unmodified base model gave a completely different picture:</p>
+<table>
+<thead>
+<tr>
+<th>Public benchmark</th>
+<th><code>v0.2.0</code> base</th>
+<th><code>v0.3.0</code> unmodified base</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>EvalPlus HumanEval+</code> (40 tasks)</td>
+<td>2/40 (5.0%)</td>
+<td>37/40 (92.5%)</td>
+<td>85.6% KV prefix hit rate; matches raw 1-shot base</td>
+</tr>
+<tr>
+<td><code>EvalPlus MBPP+</code> (40 tasks)</td>
+<td>3/40 (7.5%)</td>
+<td>26/40 (65.0%)</td>
+<td>86.5% KV prefix hit rate</td>
+</tr>
+<tr>
+<td><code>BFCL v3</code> (100 tasks)</td>
+<td>87/100 (87.0%)</td>
+<td>85/100 (85.0%)</td>
+<td>Unmodified base, temp 0.0</td>
+</tr>
+<tr>
+<td><code>SWE-bench Verified</code> (12 issues, offline)</td>
+<td>0/12 (0 patches)</td>
+<td>First real solve (<code>pallets__flask-5014</code>, 11 steps)</td>
+<td>5/12 patches generated; network disabled</td>
+</tr>
+</tbody>
+</table>
+<p>Fixing the harness recovered 87.5 percentage points on <code>HumanEval+</code> and produced the first real offline <code>SWE-bench</code> solve without changing a single model weight.</p>
+<h2>Active work now (27 December 2026)</h2>
+<p>Now that the unmodified base loop matches raw coding accuracy without amnesia, I am running the next training stage on full-CoT multi-turn trajectories (zero overlap with the 204 held-out eval IDs) followed by verifiable-reward RL (<code>RFT</code> + <code>RLVR</code>).
+Unlike the earlier short synthetic dataset, every training trace keeps full reasoning and multi-turn recovery so the model does not learn early empty exits.</p>
+<p>The promotion rule is strict: no tuned checkpoint replaces base unless it holds parity across the public coding suites (<code>HumanEval+</code>, <code>MBPP+</code>, <code>BFCL v3</code>, and offline <code>SWE-bench</code>) and runs cleanly inside the 4 GB VRAM budget.
+I will append the measured post-training numbers here once this run finishes, whether it beats base or regresses.</p>
+  <p class="back"><a href="/">All entries</a></p>
+</article>
+</main>
+<footer>
+  <p>Every claim here carries a receipt: a commit, a pull request, or a measurement you can re-run.</p>
+  <p class="what">What the writing is about, mostly:
+     <a href="https://github.com/melbinjp/docproof">docproof</a>, which reports the claims a
+     repository's documentation makes that its code contradicts;
+     <a href="https://github.com/melbinjp/rigout">rigout</a>, an MCP server that lets an
+     authorised agent use a real machine; and
+     <a href="https://jules-prompts.wecanuseai.com/">jules-prompts</a>, the conductor:
+     one skill for delivering a project, with evidence.</p>
+  <p>Written while doing the work, by <a href="https://wecanuseai.com/">Melbin J Paulose</a>.
+     Corrections are welcome as
+     <a href="https://github.com/melbinjp/log/issues">issues</a>: if something here is wrong I
+     would rather fix it than keep it. Also on <a href="https://x.com/melbinjp">X</a>.</p>
+</footer>
+</body>
+</html>

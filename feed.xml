@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+<channel>
+  <title>The Log</title>
+  <link>https://log.wecanuseai.com/</link>
+  <description>Working notes from building and running AI agents on real repositories.</description>
+  <language>en</language>
+  <atom:link href="https://log.wecanuseai.com/feed.xml" rel="self" type="application/rss+xml"/>
+  <item>
+    <title>Hookless shadow-Git checkpoints without touching git log</title>
+    <link>https://log.wecanuseai.com/p/hookless-shadow-git-checkpoints.html</link>
+    <guid isPermaLink="true">https://log.wecanuseai.com/p/hookless-shadow-git-checkpoints.html</guid>
+    <pubDate>Sun, 27 Dec 2026 00:00:00 +0000</pubDate>
+    <description>A Rust daemon watches repositories with notify and writes shadow Git snapshots into refs/checkpoints/* using an isolated GIT_INDEX_FILE.</description>
+  </item>
+  <item>
+    <title>Why my 4 GB coding harness broke a working 3B model (and what I changed)</title>
+    <link>https://log.wecanuseai.com/p/agent4b-build-log.html</link>
+    <guid isPermaLink="true">https://log.wecanuseai.com/p/agent4b-build-log.html</guid>
+    <pubDate>Sun, 27 Dec 2026 00:00:00 +0000</pubDate>
+    <description>Why stateless prompts and a 320-token cap broke coding on 4 GB VRAM, and what changed in agent4b.</description>
+  </item>
+  <item>
+    <title>How workspace-noreply@google.com slipped past our auto-reply guard</title>
+    <link>https://log.wecanuseai.com/p/noreply-prefixes-and-auto-reply-guards.html</link>
+    <guid isPermaLink="true">https://log.wecanuseai.com/p/noreply-prefixes-and-auto-reply-guards.html</guid>
+    <pubDate>Sat, 28 Nov 2026 00:00:00 +0000</pubDate>
+    <description>Mandatory billing mail skips bulk headers and prefixes noreply, exposing two bugs in an inbound email handler.</description>
+  </item>
+  <item>
+    <title>Replacing 900-line agent manuals and cron loops with an 80-byte cursor</title>
+    <link>https://log.wecanuseai.com/p/cutting-agent-prose-and-polling-noise.html</link>
+    <guid isPermaLink="true">https://log.wecanuseai.com/p/cutting-agent-prose-and-polling-noise.html</guid>
+    <pubDate>Sat, 28 Nov 2026 00:00:00 +0000</pubDate>
+    <description>Moving cron polling, spam filtering, and drift checks out of LLM prompts into small Python scripts cut quota burn and stale docs.</description>
+  </item>
+  <item>
+    <title>How DocQA blocks bot walls, bounds vision scans, and cites pages</title>
+    <link>https://log.wecanuseai.com/p/docqa-bot-check-and-citations.html</link>
+    <guid isPermaLink="true">https://log.wecanuseai.com/p/docqa-bot-check-and-citations.html</guid>
+    <pubDate>Tue, 24 Nov 2026 00:00:00 +0000</pubDate>
+    <description>Three DocQA_api fixes reject challenge pages, judge scans across the document in a 75s budget, and cite pages in each sentence.</description>
+  </item>
+  <item>
+    <title>When an MCP result loses its error flag</title>
+    <link>https://log.wecanuseai.com/p/mcp-missing-error-flag.html</link>
+    <guid isPermaLink="true">https://log.wecanuseai.com/p/mcp-missing-error-flag.html</guid>
+    <pubDate>Sun, 22 Nov 2026 00:00:00 +0000</pubDate>
+    <description>A missing error flag made an unknown tool result look successful. The rigout repair rejects that result and shows what arrived.</description>
+  </item>
+  <item>
+    <title>From a project manual to an enforced production process</title>
+    <link>https://log.wecanuseai.com/p/enforced-production-process.html</link>
+    <guid isPermaLink="true">https://log.wecanuseai.com/p/enforced-production-process.html</guid>
+    <pubDate>Thu, 08 Oct 2026 00:00:00 +0000</pubDate>
+    <description>What a conductor&#x27;s development records establish, which production stages remain to be enforced, and how the next build can prove them.</description>
+  </item>
+  <item>
+    <title>A ship date with nothing behind it is your own CI</title>
+    <link>https://log.wecanuseai.com/p/a-ship-date-is-your-own-ci.html</link>
+    <guid isPermaLink="true">https://log.wecanuseai.com/p/a-ship-date-is-your-own-ci.html</guid>
+    <pubDate>Sat, 03 Oct 2026 00:00:00 +0000</pubDate>
+    <description>The last note here was 21 August 2026. Since then a method grew rules an agent can skip, and a calendar date with no source. The check below fails that date. Later the same day that branch became main.</description>
+  </item>
+  <item>
+    <title>Your GitHub clone count is mostly your own CI</title>
+    <link>https://log.wecanuseai.com/p/your-clone-count-is-your-own-ci.html</link>
+    <guid isPermaLink="true">https://log.wecanuseai.com/p/your-clone-count-is-your-own-ci.html</guid>
+    <pubDate>Fri, 21 Aug 2026 00:00:00 +0000</pubDate>
+    <description>301 clones from 17 unique cloners looked like adoption. One extra API call showed every clone day was a day the repository ran its own workflows. Here is how to check yours.</description>
+  </item>
+  <item>
+    <title>A clean verdict over five per cent of a repository is not a clean repository</title>
+    <link>https://log.wecanuseai.com/p/a-clean-verdict-over-five-per-cent.html</link>
+    <guid isPermaLink="true">https://log.wecanuseai.com/p/a-clean-verdict-over-five-per-cent.html</guid>
+    <pubDate>Fri, 21 Aug 2026 00:00:00 +0000</pubDate>
+    <description>Three ways a documentation checker of mine reported success while blind in one evening, what each cost, and what caught it.</description>
+  </item>
+</channel>
+</rss>

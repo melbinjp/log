@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hookless shadow-Git checkpoints without touching git log - The Log</title>
+<meta name="description" content="A Rust daemon watches repositories with notify and writes shadow Git snapshots into refs/checkpoints/* using an isolated GIT_INDEX_FILE.">
+<link rel="canonical" href="https://log.wecanuseai.com/p/hookless-shadow-git-checkpoints.html">
+<meta name="author" content="Melbin J Paulose">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Hookless shadow-Git checkpoints without touching git log - The Log">
+<meta property="og:description" content="A Rust daemon watches repositories with notify and writes shadow Git snapshots into refs/checkpoints/* using an isolated GIT_INDEX_FILE.">
+<meta property="og:url" content="https://log.wecanuseai.com/p/hookless-shadow-git-checkpoints.html">
+<meta property="og:site_name" content="The Log">
+<meta property="og:image" content="https://log.wecanuseai.com/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://log.wecanuseai.com/og.png">
+<meta name="twitter:creator" content="@melbinjp">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "BlogPosting", "headline": "Hookless shadow-Git checkpoints without touching git log", "datePublished": "2026-12-27", "dateModified": "2026-12-27", "url": "https://log.wecanuseai.com/p/hookless-shadow-git-checkpoints.html", "image": "https://log.wecanuseai.com/og.png", "author": {"@type": "Person", "@id": "https://log.wecanuseai.com/#person", "name": "Melbin J Paulose", "url": "https://log.wecanuseai.com/"}}</script>
+<link rel="alternate" type="application/rss+xml" title="The Log" href="https://log.wecanuseai.com/feed.xml">
+<link rel="icon" href="https://favicon.wecanuseai.com/favicon.ico">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <a class="wordmark" href="/">The Log</a>
+  <nav>
+    <a href="https://wecanuseai.com/">wecanuseai.com</a>
+    <a href="/feed.xml">RSS</a>
+    <a href="https://github.com/melbinjp/log">Source</a>
+  </nav>
+</header>
+<main>
+<article>
+  <h1>Hookless shadow-Git checkpoints without touching git log</h1>
+  <p class="byline"><time datetime="2026-12-27">27 December 2026</time></p>
+<p>Coding tools, editors, and shell scripts often edit files outside any single agent hook loop.
+Saving progress with normal Git commits clutters <code>git log</code>, and running <code>git add</code> in the background collides with <code>.git/index.lock</code> whenever a developer runs Git at the same time.</p>
+<p>To separate automatic recovery points from normal Git history, I published <a href="https://github.com/melbinjp/checkpoint-daemon">checkpoint-daemon</a> (<code>chk</code> and <code>chkd</code>, MIT license, commit <a href="https://github.com/melbinjp/checkpoint-daemon/commit/ab98398"><code>ab98398</code></a>).</p>
+<h2>Isolated shadow snapshots</h2>
+<p><code>chkd</code> watches registered repositories through the OS filesystem watcher (<code>notify</code>), debounces edits, and writes deduplicated tree snapshots under <code>refs/checkpoints/*</code> (or per-worktree <code>refs/checkpoints/wt-&lt;slug&gt;/*</code>).</p>
+<p>Instead of touching <code>.git/index</code>, <code>src/git_shadow.rs</code> allocates a temporary <code>GIT_INDEX_FILE</code> inside <code>.git</code>, clears it with <code>git read-tree --empty</code>, and populates it via <code>git update-index --add --replace -z --stdin</code>.
+It then writes a tree and commit object under <code>refs/checkpoints/*</code> and deletes the temporary index.
+<code>HEAD</code>, staged user changes, and <code>git log</code> do not change.</p>
+<p>Alongside the shadow refs, the tool atomically writes <code>.checkpoints/STATE.md</code> (capped under 4 KB) with the last verified working ref, failed verification attempts, and rollback commands.
+Opting a repository in with <code>chk watch &lt;repo_dir&gt;</code> appends <code>.checkpoints/</code> to local <code>.git/info/exclude</code> instead of editing tracked <code>.gitignore</code>, so <code>git status</code> stays clean.</p>
+<h2>Tested safety boundaries</h2>
+<p>Four failure modes are covered directly in <code>tests/integration.rs</code> and <code>src/redact.rs</code>:</p>
+<ol>
+<li><strong>Symlinks and Windows junctions:</strong> <code>is_safe_regular_file</code> walks every path component with <code>symlink_metadata</code>, rejects symlinks and Windows <code>FILE_ATTRIBUTE_REPARSE_POINT</code> directories, and checks that the canonical path stays inside the repository. <code>windows_junction_to_secrets_dir_is_never_snapshotted</code> creates an <code>mklink /J</code> junction to <code>secrets/</code> and confirms nothing behind it enters the snapshot tree.</li>
+<li><strong>Sensitive paths and secret redaction:</strong> <code>src/redact.rs</code> skips <code>.env*</code>, <code>secrets/</code>, and key files while still snapshotting benign files such as <code>.env.example</code> and <code>design/tokens.json</code>. Before writing <code>STATE.md</code> or shadow commit messages, <code>redact_secrets</code> scrubs tokens, PEM blocks, database URIs, and key-value secrets.</li>
+<li><strong>Rollback ref validation:</strong> <code>rollback_ref_validation_blocks_option_injection_and_non_checkpoint_refs</code> verifies that <code>validate_checkpoint_ref</code> rejects option flags (<code>--delete</code>), normal branches (<code>main</code>, <code>HEAD</code>), and traversal paths (<code>refs/checkpoints/../heads/main</code>).</li>
+<li><strong>Dry-run rollback by default:</strong> <code>chk rollback . --last-working</code> prints a dry-run diff without modifying files; <code>--apply</code> saves a safety backup ref before restoring the target tree.</li>
+</ol>
+<h2>Measured local numbers and the Windows tradeoff</h2>
+<p>Measured on Windows (NT 10.0.26300.0, AMD64, Intel Core Ultra 5 125H) with <code>cargo build --release</code> (<code>opt-level = 3</code>, <code>lto = "thin"</code>, <code>strip = true</code>, <code>rustc 1.100.1</code>, <code>git 2.49.0.windows.1</code>):</p>
+<ul>
+<li><code>chk.exe</code> release binary size: 2,483,200 bytes (2.37 MB)</li>
+<li><code>chkd.exe</code> release binary size: 1,951,744 bytes (1.86 MB)</li>
+<li><code>.checkpoints/STATE.md</code> size on a 10-file test repository: 1,339 bytes</li>
+<li><code>chk snapshot</code> end-to-end median latency across 5 runs on that 10-file repository: 5,233.3 ms (runs ranged from 4,638.2 ms to 6,138.5 ms)</li>
+</ul>
+<p>That 5.2-second Windows latency is the main tradeoff.
+Each snapshot spawns child <code>git.exe</code> processes (<code>ls-files</code>, <code>read-tree</code>, <code>update-index</code>, <code>write-tree</code>, <code>commit-tree</code>, <code>update-ref</code>), and Windows process startup dominates wall time.
+For debounced background snapshots in <code>chkd</code>, that delay is acceptable, while manual <code>chk snapshot</code> calls feel slow compared to an in-process Git library.</p>
+<h2>Reproducing locally</h2>
+<p>Both Linux and Windows checks pass in CI (<a href="https://github.com/melbinjp/checkpoint-daemon/actions/runs/52136948477">run 52136948477</a>).
+To test locally:</p>
+<pre><code class="language-powershell">cargo test
+chk watch .
+chk run -C . -- cargo test
+chk rollback . --last-working
+</code></pre>
+  <p class="back"><a href="/">All entries</a></p>
+</article>
+</main>
+<footer>
+  <p>Every claim here carries a receipt: a commit, a pull request, or a measurement you can re-run.</p>
+  <p class="what">What the writing is about, mostly:
+     <a href="https://github.com/melbinjp/docproof">docproof</a>, which reports the claims a
+     repository's documentation makes that its code contradicts;
+     <a href="https://github.com/melbinjp/rigout">rigout</a>, an MCP server that lets an
+     authorised agent use a real machine; and
+     <a href="https://jules-prompts.wecanuseai.com/">jules-prompts</a>, the conductor:
+     one skill for delivering a project, with evidence.</p>
+  <p>Written while doing the work, by <a href="https://wecanuseai.com/">Melbin J Paulose</a>.
+     Corrections are welcome as
+     <a href="https://github.com/melbinjp/log/issues">issues</a>: if something here is wrong I
+     would rather fix it than keep it. Also on <a href="https://x.com/melbinjp">X</a>.</p>
+</footer>
+</body>
+</html>
